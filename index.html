@@ -1,4 +1,4 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>G.A DWAMENA ENTERPRISE</title><link rel="icon" id="fav">
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>G.A DWAMENA ENTERPRISE</title><link rel="icon" id="fav"><link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon-192.png"><meta name="theme-color" content="#0b5d73">
 <script>try{document.documentElement.dataset.theme=localStorage.theme||(matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light')}catch(e){}</script>
 <style>
 :root{color-scheme:light;--bg:#eef3f6;--c:#fff;--t:#1b2a38;--m:#6a7a89;--b:#e2e9ef;--p:#0e7c86;--p2:#12a5b0;--bt:#fff;--sh:0 1px 2px #0a2a3a0d,0 8px 24px #0a2a3a12;--hd:linear-gradient(135deg,#0b5d73,#0e8f8a);--gl:#ffffff8f;--gb:#ffffffb8}
@@ -70,6 +70,7 @@ textarea{width:100%;padding:10px 12px;margin:4px 0 10px;border:1px solid var(--b
 .sbt{margin-top:12px;background:var(--c);border:1px solid var(--b);border-radius:14px;padding:12px}.spr{display:flex;align-items:center;gap:8px}.spr label{margin:0}.spr select{margin:0;flex:1}.sac{display:flex;gap:8px;margin-top:8px}.sac button{flex:1;padding:10px 8px;font-size:13px}.sac button[title]{flex:0 0 44px}
 @media(prefers-reduced-motion:reduce){.stoast,.rp,.sbar i{animation-duration:.01s}}
 .sx{background:#ffffff26;color:#fff;box-shadow:none;width:30px;height:30px;padding:0;border-radius:50%;font-size:14px;line-height:30px}.sx:hover{background:#ffffff40}.sk{color:#fff;text-decoration:underline;cursor:pointer;margin-left:8px;font-weight:600}
+#net{position:fixed;right:12px;bottom:12px;z-index:40;padding:6px 12px;border-radius:999px;font:600 12px system-ui;box-shadow:0 4px 14px #0004;color:#fff;pointer-events:none}#net.on{background:#15803d}#net.sy{background:#b45309}#net.off{background:#b91c1c}@media print{#net{display:none}}
 </style></head><body><div id="app"></div>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script><script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script><script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
 <script>
@@ -98,7 +99,13 @@ let DB={products:[],customers:[],suppliers:[],sales:[],purchases:[],users:[],seq
 const CFG=()=>{try{return FBCFG.apiKey?FBCFG:JSON.parse(localStorage.fbcfg)}catch{}};
 const LOAD=()=>`<div class="lg"><div class="card"><img class="big" src="${LOGO}" alt=""><p class="mu">Loading…</p></div></div>`;
 const CFGS=()=>`<div class="lg"><div class="card" style="width:min(480px,100%);text-align:left"><img class="big" src="${LOGO}" alt=""><h3>Connect your Firebase database</h3>${typeof firebase=='undefined'?'<p>Could not load Firebase. Check your internet connection and reload the page.</p>':`<p class="mu">Firebase console → Project settings → Your apps → Web app. Copy the config and paste it here.</p><textarea id="fc" rows="8" placeholder="const firebaseConfig = {&#10;  apiKey: ...,&#10;  projectId: ...&#10;};"></textarea><button onclick="savecfg()">Save and continue</button>`}</div></div>`;
-const dbs=()=>{sync().catch(e=>alert('Could not save to the database: '+e.message))};
+let PEND=0;
+const DEV=()=>{try{return localStorage.dev||(localStorage.dev=Math.random().toString(36).slice(2,4).toUpperCase())}catch(e){return'X'}},OFS=()=>navigator.onLine?'':'-'+DEV();
+function netUI(){let e=document.getElementById('net');if(!e){e=document.createElement('div');e.id='net';e.setAttribute('role','status');document.body.appendChild(e)}const on=navigator.onLine;
+ e.className=on?(PEND?'sy':'on'):'off';e.textContent=on?(PEND?'⟳ Syncing…':'● Online'):'○ Offline'+(PEND?' · '+PEND+' waiting to sync':' · saving on this device')}
+addEventListener('online',netUI);addEventListener('offline',netUI);
+// writes go to this device first and upload as soon as the internet is back; the promise only settles once the server has them
+const dbs=()=>{PEND++;netUI();sync().then(()=>{PEND--;netUI()}).catch(e=>{PEND--;netUI();alert('Could not save to the database: '+e.message)})};
 // writes only what changed; stock and invoice counters are sent as increments so two devices selling at once don't overwrite each other
 async function sync(){const ops=[],inc=firebase.firestore.FieldValue.increment,col=c=>FS.collection('ls_'+c);
  COLS.forEach(c=>{const old=LAST[c]=LAST[c]||{},cur=new Set();DB[c].forEach(x=>{cur.add(x.id);const j=JSON.stringify(x),o=old[x.id];if(o&&JSON.stringify(o)==j)return;const ref=col(c).doc(x.id);
@@ -126,10 +133,10 @@ async function mkUser(b,first,oldId){if(!b.u||String(b.pw||'').length<6)E('Enter
  catch(e){await cr.user.delete().catch(()=>{});E(first?'Setup was already completed. Ask the administrator to create your account.':e.code=='permission-denied'?RULE:e.message)}
  await sa.signOut();return{ok:1}}
 function boot(){const c=CFG();if(!c||typeof firebase=='undefined'){W=0;return R()}
- try{firebase.initializeApp(c);FS=firebase.firestore();AU=firebase.auth();FS.enablePersistence({synchronizeTabs:true}).catch(()=>{});
+ try{firebase.initializeApp(c);FS=firebase.firestore();AU=firebase.auth();try{FS.settings({cacheSizeBytes:firebase.firestore.CACHE_SIZE_UNLIMITED})}catch(e){}FS.enablePersistence({synchronizeTabs:true}).catch(e=>console.warn('Offline storage unavailable in this browser mode',e));
   AU.onAuthStateChanged(async u=>{UNS.forEach(f=>f());UNS=[];if(!u){T=null;U=null;W=0;return R()}
-   try{const d=await FS.collection('ls_users').doc(u.uid).get();if(!d.exists){await AU.signOut();alert('This account is not active. Ask the administrator to set it up.');return}
-    U={id:u.uid,u:d.data().u,r:d.data().r,mc:d.data().mc};T=1;V='dash';listen();UNS.push(FS.collection('ls_users').doc(u.uid).onSnapshot(p=>{if(p.metadata.fromCache)return;if(!p.exists)AU.signOut();else if(p.data().r!=U.r)location.reload()},()=>{}))}catch(e){alert(e.message);AU.signOut()}})}catch(e){alert(e.message);W=0;R()}}
+   try{let d;try{d=await FS.collection('ls_users').doc(u.uid).get(navigator.onLine?{}:{source:'cache'})}catch(e){d=await FS.collection('ls_users').doc(u.uid).get({source:'cache'})}if(!d.exists){await AU.signOut();alert('This account is not active. Ask the administrator to set it up.');return}
+    U={id:u.uid,u:d.data().u,r:d.data().r,mc:d.data().mc};T=1;V='dash';listen();PEND++;netUI();FS.waitForPendingWrites().then(()=>{PEND--;netUI()}).catch(()=>{PEND--;netUI()});UNS.push(FS.collection('ls_users').doc(u.uid).onSnapshot(p=>{if(p.metadata.fromCache)return;if(!p.exists)AU.signOut();else if(p.data().r!=U.r)location.reload()},()=>{}))}catch(e){alert(e.message);AU.signOut()}})}catch(e){alert(e.message);W=0;R()}}
 function savecfg(){const c={};$('#fc').value.replace(/["']?(\w+)["']?\s*:\s*["']([^"']+)["']/g,(m,k,v)=>c[k]=v);if(!c.apiKey||!c.projectId)return alert('That does not look like a Firebase config. It must contain apiKey and projectId.');localStorage.fbcfg=JSON.stringify(c);location.reload()}
 function smp(){const CT={L:'Lab Equipment',R:'Reagents & Chemicals',C:'Consumables',D:'Diagnostic Kits',P:'PPE & Safety',G:'General Goods'},has=new Set(DB.products.map(p=>p.sku));
 `MIC-001|Binocular Compound Microscope|L|pcs|6|2|0|24|A1
@@ -457,12 +464,12 @@ function rt(p,m,b){const a=p.split('/'),Q=a[0],POST=m=='POST',now=()=>new Date()
   const L=b.items.map(i=>{const x=DB.products.find(y=>y.id==i.pid),n=+i.qty;if(!x)E('Unknown item');if(!(n>0))E('Invalid quantity');seen[x.id]=(seen[x.id]||0)+n;if(x.stock<seen[x.id])E(`Only ${x.stock} ${x.name} in stock`);return{pid:x.id,name:x.name,qty:n,price:+i.price||0,cost:x.cost||0}});
   L.forEach(l=>DB.products.find(y=>y.id==l.pid).stock-=l.qty);
   const sub=L.reduce((s,l)=>s+l.qty*l.price,0),disc=Math.min(Math.max(+b.disc||0,0),sub),tot=sub-disc,pd=Math.min(Math.max(+b.paid||0,0),tot);
-  const s={id:uid(),no:'INV-'+String(++DB.seq.s).padStart(5,'0'),d:now(),cid:b.cid||'c0',items:L,sub,disc,tot,pay:pd?[payRec(b,pd)]:[],by:U.u};DB.sales.unshift(s);dbs();return s}
+  const s={id:uid(),no:'INV-'+String(++DB.seq.s).padStart(5,'0')+OFS(),d:now(),cid:b.cid||'c0',items:L,sub,disc,tot,pay:pd?[payRec(b,pd)]:[],by:U.u};DB.sales.unshift(s);dbs();return s}
  if(Q=='purchases'&&POST){need('admin','store');if(!(b.items||[]).length)E('No items');bchk(b,b.paid);
   const L=b.items.map(i=>{const x=DB.products.find(y=>y.id==i.pid),n=+i.qty;if(!x||!(n>0))E('Invalid line');return{pid:x.id,name:x.name,qty:n,price:+i.price||0}});
   L.forEach(l=>{const x=DB.products.find(y=>y.id==l.pid);x.stock+=l.qty;x.cost=l.price});
   const tot=L.reduce((s,l)=>s+l.qty*l.price,0),pd=Math.min(Math.max(+b.paid||0,0),tot);
-  const g={id:uid(),no:'GRN-'+String(++DB.seq.p).padStart(5,'0'),d:now(),sid:b.sid,items:L,sub:tot,disc:0,tot,pay:pd?[payRec(b,pd)]:[],by:U.u};DB.purchases.unshift(g);dbs();return g}
+  const g={id:uid(),no:'GRN-'+String(++DB.seq.p).padStart(5,'0')+OFS(),d:now(),sid:b.sid,items:L,sub:tot,disc:0,tot,pay:pd?[payRec(b,pd)]:[],by:U.u};DB.purchases.unshift(g);dbs();return g}
  if(Q=='pay'&&POST){need('admin','sales','store');const x=(['sales','purchases'].includes(b.col)?DB[b.col]:[]).find(y=>y.id==b.id),n=+b.amt;if(!x)E('Not found');
   if(!(n>0)||n>x.tot-x.pay.reduce((s,y)=>s+y.amt,0)+1e-9)E('Invalid amount');bchk(b,n);x.pay.push(payRec(b,n));dbs();return x}
  if(Q=='adjust'&&POST){need('admin','store');const x=DB.products.find(y=>y.id==b.pid),n=+b.qty;if(!x||!n||x.stock+n<0)E('Invalid adjustment');x.stock+=n;dbs();return x}
@@ -476,7 +483,7 @@ let POP=0;
 const TL=()=>document.documentElement.dataset.theme=='dark'?'☀️ Day':'🌙 Night';
 function tm(){const d=document.documentElement,n=d.dataset.theme=='dark'?'light':'dark';d.dataset.theme=n;try{localStorage.theme=n}catch(e){}document.querySelectorAll('.tgl').forEach(b=>b.textContent=TL());document.querySelectorAll('.tgs').forEach(b=>{const t=TL().split(' ');b.children[0].textContent=t[0];b.children[1].textContent=t[1]+' mode'})}
 function logout(){AU.signOut()}
-async function login(){const u=$('#lu').value.trim(),p=$('#lp').value;if(!u||!p)return;W=1;R();try{let mail=em(u);try{const d=await FS.collection('ls_logins').doc(ukey(u)).get();if(d.exists)mail=d.data().email}catch{}await AU.signInWithEmailAndPassword(mail,p)}catch(e){W=0;R();alert(/credential|password|user-not-found|invalid/.test(e.code+e.message)?'Wrong username or password':e.message)}}
+async function login(){const u=$('#lu').value.trim(),p=$('#lp').value;if(!u||!p)return;if(!navigator.onLine)return alert('No internet connection. Each device needs internet for its first sign-in. After that the system works offline.');W=1;R();try{let mail=em(u);try{const d=await FS.collection('ls_logins').doc(ukey(u)).get();if(d.exists)mail=d.data().email}catch{}await AU.signInWithEmailAndPassword(mail,p)}catch(e){W=0;R();alert(e.code=='auth/network-request-failed'?'No internet connection. Please connect and try again.':/credential|password|user-not-found|invalid/.test(e.code+e.message)?'Wrong username or password':e.message)}}
 function setup(){modal('Create the administrator account','<p class="mu">Do this once, the first time the system is used.</p>'+fi(['u','Username'],'admin')+fi(['pw','Password (6+ characters)','password'],''),async()=>{try{await mkUser({u:gv('u').trim(),pw:gv('pw')},true);alert('Administrator created. You can sign in now.')}catch(e){alert(e.m||e.message);return false}},'Create')}
 function bk(){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(DB)],{type:'application/json'}));a.download='dwamena-backup-'+iso(0)+'.json';a.click()}
 function modal(t,h,ok,l='Save'){document.body.insertAdjacentHTML('beforeend',`<div class="ov" id="ov"><div class="md"><h3>${t}</h3>${h}<div class="ac"><button class="b2" onclick="ov.remove()">Cancel</button><button id="okb">${l}</button></div></div></div>`);$('#okb').onclick=async()=>{try{if(await ok()!==false)ov.remove()}catch{}}}
@@ -601,5 +608,5 @@ function R(){const a=$('#app');if(W){a.innerHTML=LOAD();return}if(!FS){a.innerHT
 if(U.mc){if(!$('#f_cur'))a.innerHTML=`<main style="max-width:420px;margin:40px auto;padding:0 14px"><div class="card"><h3>Choose your own password</h3><p class="mu">This is your first sign-in with this password. Change it to continue.</p>${pwf()}<button onclick="firstPw()">Change password</button> <button class="b2" onclick="logout()">Sign out</button></div></main>`;return}
 const ks=Object.keys(NAV).filter(k=>NAV[k][1].includes(U.r));if(!ks.includes(V))V=ks[0];
 a.innerHTML=`<header class="tp"><button class="mn" aria-label="Menu" onclick="document.body.classList.toggle('sb')">☰</button><b><img class="lg0" src="${LO()}" alt="">${esc(CO().name)}</b></header><div class="sv" onclick="document.body.classList.remove('sb')"></div><aside class="sd">${ks.map(k=>{const t=NAV[k][0].split(' ');return `<a class="${k==V?'on'+(POP?' pp':''):''}" onclick="POP=1;document.body.classList.remove('sb');V='${k}';q='';R()"><span class="ic">${t[0]}</span>${esc(t.slice(1).join(' '))}</a>`}).join('')}<div class="sdb"><div class="sdu">👤 ${esc(U.u)} · ${U.r}</div><a class="tgs" title="Switch between night and day mode" onclick="tm()"><span class="ic">${TL().split(' ')[0]}</span><span>${TL().split(' ')[1]} mode</span></a><a onclick="myPw()"><span class="ic">🔑</span><span>Change password</span></a><a onclick="logout()"><span class="ic">🚪</span>Sign out</a></div></aside><div class="shell"><main><h2>${NAV[V][0]}</h2>${VW[V]()}</main><footer class="ft">© ${new Date().getFullYear()} ${esc(CO().name)} · Developed by SOMEFOST SOLUTIONS LIMITED</footer></div>`;POP=0;if(V=='pos'||V=='buy'){ps();rc()}}
-$('#fav').href=LOGO;boot();
+$('#fav').href=LOGO;netUI();boot();try{if('serviceWorker' in navigator&&/^https?:$/.test(location.protocol))navigator.serviceWorker.register('sw.js').catch(()=>{})}catch(e){}
 </script></body></html>
